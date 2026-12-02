@@ -50,6 +50,20 @@ copy and run the job again.
 
 A successful run prints the report to standard output and exits with code 0.
 
+### Running the original for comparison
+
+The original single-file program is kept in the git history at commit `559425b`. To
+run it next to the fixed job, check it out into a separate folder:
+
+```bash
+git worktree add ../nsawam-original 559425b
+cd ../nsawam-original
+javac -d out src/main/java/BatchTally.java
+java -cp out BatchTally stress 200 16
+```
+
+Remove the folder afterwards with `git worktree remove ../nsawam-original`.
+
 ## Project layout
 
 | Package | Contents |
