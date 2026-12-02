@@ -83,7 +83,9 @@ class TallyCommandLineTest {
     void missingDataFolderPrintsNoReportAndExitsWithOne() throws Exception {
         Path missing = dataDir.resolve("no-such-folder");
 
-        int exitCode = new TallyCommandLine(new LogFiles(missing), stream(out), stream(err)).execute(new String[] {"run"});
+        TallyCommandLine commandLine = new TallyCommandLine(new LogFiles(missing), stream(out), stream(err));
+
+        int exitCode = commandLine.execute(new String[] {"run"});
 
         assertEquals(TallyCommandLine.EXIT_TALLY_FAILED, exitCode);
         assertEquals(List.of(), lines(out));
