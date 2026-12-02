@@ -13,22 +13,32 @@ what it reports.
 
 ## Running it
 
-Plain Java, no external dependencies. You need JDK 21. Sample data is already in `data/`.
+You need JDK 21 or later and Maven 3.9 or later. JUnit 5 is the only dependency, used
+for tests. Sample data is already in `data/`. Run every command from the project root.
 
 ```bash
-javac -d target/classes src/main/java/BatchTally.java
+# compile and run the tests
+mvn package
 
 # run the job once and print the line totals
-java -cp target/classes BatchTally run
+java -cp target/classes com.nsawam.cannery.Main run
 
 # reproduce the failures: runs the job many times and compares each result
 # with the known correct answer (default 200 runs on 16 threads)
-java -cp target/classes BatchTally stress
-java -cp target/classes BatchTally stress 500 8     # runs, then threads
+java -cp target/classes com.nsawam.cannery.Main stress
+java -cp target/classes com.nsawam.cannery.Main stress 500 8     # runs, then threads
 
 # regenerate the sample data (optional; rewrites data/ and the expected answer)
-java -cp target/classes BatchTally generate
+java -cp target/classes com.nsawam.cannery.Main generate
 ```
+
+## Project layout
+
+| Package | Contents |
+|---|---|
+| `com.nsawam.cannery` | `Main` (command line) and `BatchTally` (the tally job) |
+| `com.nsawam.cannery.io` | `LogFiles`: lists and opens the shift logs, counting readers opened and closed |
+| `com.nsawam.cannery.harness` | The stress harness, the sample data generator and the expected answer |
 
 Run `stress` first, before changing anything. It is your evidence: note how many runs
 come out wrong, how many had a worker thread crash, and the count of log readers opened
