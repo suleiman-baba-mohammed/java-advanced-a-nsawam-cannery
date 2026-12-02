@@ -191,6 +191,15 @@ class BatchTallyTest {
     }
 
     @Test
+    void rejectsFewerThanOneThread() {
+        BatchTally job = new BatchTally(new LogFiles(dataDir));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> job.tally(0));
+
+        assertEquals("threads must be at least 1 but was 0", error.getMessage());
+    }
+
+    @Test
     void rejectsATimeLimitThatIsNotPositive() {
         LogFiles logFiles = new LogFiles(dataDir);
         ShiftLogCounter counter = new ShiftLogCounter(logFiles);

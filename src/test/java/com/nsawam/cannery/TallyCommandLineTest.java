@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 class TallyCommandLineTest {
@@ -86,6 +88,24 @@ class TallyCommandLineTest {
         assertEquals(TallyCommandLine.EXIT_TALLY_FAILED, exitCode);
         assertEquals(List.of(), lines(out));
         assertEquals(1, lines(err).size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "abc, 16, runs must be a whole number above zero but was \"abc\"",
+        "0, 16, runs must be a whole number above zero but was \"0\"",
+        "5, 0, threads must be a whole number above zero but was \"0\"",
+        "5, -2, threads must be a whole number above zero but was \"-2\""
+    })
+    void stressRejectsArgumentsThatAreNotWholeNumbersAboveZero(String runs, String threads, String problem)
+            throws Exception {
+        new SampleDataGenerator(dataDir).generate();
+
+        int exitCode = execute("stress", runs, threads);
+
+        assertEquals(TallyCommandLine.EXIT_BAD_ARGUMENTS, exitCode);
+        assertEquals(List.of(), lines(out));
+        assertEquals(List.of("Usage: stress [runs] [threads]; " + problem), lines(err));
     }
 
     @Test

@@ -16,7 +16,8 @@ import java.util.Objects;
  *
  * <ul>
  *   <li>{@code run} (the default): tally the logs once and print the report</li>
- *   <li>{@code stress [runs] [threads]}: repeat the tally and count wrong results</li>
+ *   <li>{@code stress [runs] [threads]}: repeat the tally and count wrong results; both
+ *       numbers must be whole numbers above zero</li>
  *   <li>{@code generate}: rewrite the sample logs and their expected answer</li>
  * </ul>
  *
@@ -28,6 +29,8 @@ public final class TallyCommandLine {
 
     public static final int EXIT_OK = 0;
     public static final int EXIT_TALLY_FAILED = 1;
+    /** The same code as a failed tally: either way the command did not do its job. */
+    public static final int EXIT_BAD_ARGUMENTS = 1;
 
     private static final int RUN_THREADS = 8;
     private static final int DEFAULT_STRESS_RUNS = 200;
@@ -64,9 +67,16 @@ public final class TallyCommandLine {
     }
 
     private int stress(String[] args) throws IOException, InterruptedException {
-        new StressHarness(logFiles, out).run(
-                intArgument(args, 1, DEFAULT_STRESS_RUNS),
-                intArgument(args, 2, DEFAULT_STRESS_THREADS));
+        int runs;
+        int threads;
+        try {
+            runs = positiveIntArgument(args, 1, "runs", DEFAULT_STRESS_RUNS);
+            threads = positiveIntArgument(args, 2, "threads", DEFAULT_STRESS_THREADS);
+        } catch (IllegalArgumentException badArgument) {
+            err.println("Usage: stress [runs] [threads]; " + badArgument.getMessage());
+            return EXIT_BAD_ARGUMENTS;
+        }
+        new StressHarness(logFiles, out).run(runs, threads);
         return EXIT_OK;
     }
 
@@ -78,7 +88,22 @@ public final class TallyCommandLine {
         return EXIT_OK;
     }
 
-    private static int intArgument(String[] args, int index, int defaultValue) {
-        return args.length > index ? Integer.parseInt(args[index]) : defaultValue;
+    private static int positiveIntArgument(String[] args, int index, String name, int defaultValue) {
+        if (args.length <= index) {
+            return defaultValue;
+        }
+        String value = args[index];
+        IllegalArgumentException notPositive = new IllegalArgumentException(
+                name + " must be a whole number above zero but was \"" + value + "\"");
+        int number;
+        try {
+            number = Integer.parseInt(value);
+        } catch (NumberFormatException notANumber) {
+            throw notPositive;
+        }
+        if (number < 1) {
+            throw notPositive;
+        }
+        return number;
     }
 }
