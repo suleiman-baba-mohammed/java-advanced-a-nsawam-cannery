@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit;
  * held stock cannot be shipped yet.
  *
  * <p>Log lines are parsed into typed records, so unknown run types and malformed lines
- * are rejected. The concurrency and resource defects listed in DIAGNOSIS.md are still
- * present.
+ * are rejected, and every log reader is closed. The concurrency defects listed in
+ * DIAGNOSIS.md are still present.
  */
 public class BatchTally {
 
@@ -48,8 +48,7 @@ public class BatchTally {
     // Read one log file and add its records to the shared tallies. A line that cannot be
     // parsed throws MalformedRecordException or UnknownRunTypeException.
     void processFile(Path f) {
-        try {
-            BufferedReader r = logFiles.open(f);
+        try (BufferedReader r = logFiles.open(f)) {
             String line;
             int lineNumber = 0;
             while ((line = r.readLine()) != null) {

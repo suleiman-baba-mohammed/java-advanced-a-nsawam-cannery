@@ -1,10 +1,12 @@
 package com.nsawam.cannery.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,27 @@ class LogFilesTest {
         }
 
         assertEquals(1, logFiles.readersClosed());
+    }
+
+    @Test
+    void closingAReaderTwiceCountsItOnce() throws IOException {
+        Path log = Files.writeString(dataDir.resolve("LINE_A_shift01.log"), "");
+        LogFiles logFiles = new LogFiles(dataDir);
+        BufferedReader reader = logFiles.open(log);
+
+        reader.close();
+        reader.close();
+
+        assertEquals(1, logFiles.readersClosed());
+    }
+
+    @Test
+    void doesNotCountAReaderForAFileThatCannotBeOpened() {
+        LogFiles logFiles = new LogFiles(dataDir);
+
+        assertThrows(NoSuchFileException.class, () -> logFiles.open(dataDir.resolve("missing.log")));
+
+        assertEquals(0, logFiles.readersOpened());
     }
 
     @Test

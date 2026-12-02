@@ -1,8 +1,10 @@
 package com.nsawam.cannery.io;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,16 +50,14 @@ public final class LogFiles {
         return logs;
     }
 
-    /** Opens a shift log for reading. The caller is responsible for closing it. */
+    /**
+     * Opens a shift log for reading as UTF-8. The caller must close the reader, ideally
+     * with try-with-resources. A reader is counted as opened only once the file is open.
+     */
     public BufferedReader open(Path log) throws IOException {
+        Reader file = new InputStreamReader(Files.newInputStream(log), StandardCharsets.UTF_8);
         readersOpened.incrementAndGet();
-        return new BufferedReader(new FileReader(log.toFile())) {
-            @Override
-            public void close() throws IOException {
-                readersClosed.incrementAndGet();
-                super.close();
-            }
-        };
+        return new CountedReader(file);
     }
 
     public int readersOpened() {
@@ -71,5 +71,24 @@ public final class LogFiles {
     public void resetReaderCounts() {
         readersOpened.set(0);
         readersClosed.set(0);
+    }
+
+    /** A reader that records its own closing in the folder's closed count. */
+    private final class CountedReader extends BufferedReader {
+
+        private boolean closed;
+
+        CountedReader(Reader file) {
+            super(file);
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (!closed) {
+                closed = true;
+                readersClosed.incrementAndGet();
+            }
+            super.close();
+        }
     }
 }
