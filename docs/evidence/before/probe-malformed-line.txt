@@ -1,0 +1,15 @@
+Probe: copy of data/ with one extra line appended to LINE_A_shift01.log:
+  LINE_A,LINE_A-S1-61,STANDARD
+Command (run inside the copy): java -cp target/classes BatchTally stress 5 1
+Code: original starter (commit 559425b)
+Date: 2026-12-02 09:20:35 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Threads: 1, so no race conditions are involved
+
+run 0: grand 822257 (expected 822257), held cases 73815 (expected 73815), held-run notes 740 (expected 740), a worker thread crashed
+run 1: grand 822257 (expected 822257), held cases 73815 (expected 73815), held-run notes 740 (expected 740), a worker thread crashed
+run 2: grand 822257 (expected 822257), held cases 73815 (expected 73815), held-run notes 740 (expected 740), a worker thread crashed
+run 3: grand 822257 (expected 822257), held cases 73815 (expected 73815), held-run notes 740 (expected 740), a worker thread crashed
+run 4: grand 822257 (expected 822257), held cases 73815 (expected 73815), held-run notes 740 (expected 740), a worker thread crashed
+--- 5 runs on 1 threads: 0 wrong, 5 with a crashed worker, 5 correct
+--- log readers opened: 750, closed: 0
