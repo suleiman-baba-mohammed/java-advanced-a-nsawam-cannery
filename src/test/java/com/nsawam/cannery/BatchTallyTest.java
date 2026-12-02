@@ -17,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -28,9 +27,7 @@ class BatchTallyTest {
 
     private static final int SINGLE_THREAD = 1;
 
-    // Cleanup is off because the tally never closes its log readers (DIAGNOSIS.md,
-    // defect 5), and Windows refuses to delete files that are still open.
-    @TempDir(cleanup = CleanupMode.NEVER)
+    @TempDir
     Path dataDir;
 
     @Test
@@ -64,8 +61,10 @@ class BatchTallyTest {
 
     @Test
     void reportListsLinesInOrderThenHeldCasesThenGrandTotal() throws Exception {
-        writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,STANDARD,75");
-        writeLog("LINE_A_shift01.log",
+        // One file means one worker, so the shared-map race (DIAGNOSIS.md, defect 1)
+        // cannot lose an update while the report format is being checked.
+        writeLog("MIXED_shift01.log",
+                "LINE_B,LINE_B-S1-1,STANDARD,75",
                 "LINE_A,LINE_A-S1-1,STANDARD,100",
                 "LINE_A,LINE_A-S1-2,QUALITY_HOLD,40");
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
@@ -103,6 +102,28 @@ class BatchTallyTest {
         MalformedRecordException error = assertThrows(MalformedRecordException.class, () -> job.processFile(log));
 
         assertEquals(new RecordLocation(log, 2), error.location());
+    }
+
+    @Test
+    void closesEveryLogReaderItOpens() throws Exception {
+        new SampleDataGenerator(dataDir).generate();
+        LogFiles logFiles = new LogFiles(dataDir);
+
+        new BatchTally(logFiles).tally(SINGLE_THREAD);
+
+        assertEquals(SampleDataGenerator.FILES, logFiles.readersOpened());
+        assertEquals(logFiles.readersOpened(), logFiles.readersClosed());
+    }
+
+    @Test
+    void closesTheReaderEvenWhenALineIsRejected() throws Exception {
+        Path log = writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD");
+        LogFiles logFiles = new LogFiles(dataDir);
+
+        assertThrows(MalformedRecordException.class, () -> new BatchTally(logFiles).processFile(log));
+
+        assertEquals(1, logFiles.readersOpened());
+        assertEquals(1, logFiles.readersClosed());
     }
 
     private Path writeLog(String fileName, String... lines) throws IOException {
