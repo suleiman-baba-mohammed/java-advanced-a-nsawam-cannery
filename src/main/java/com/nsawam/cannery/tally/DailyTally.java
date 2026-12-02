@@ -1,5 +1,7 @@
 package com.nsawam.cannery.tally;
 
+import com.nsawam.cannery.record.RecordLocation;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,19 +23,30 @@ public record DailyTally(Map<String, Long> shippableByLine, long heldCases, Set<
     }
 
     /**
-     * Adds up the per-log results. Held-run notes are merged as a set, so the same note
-     * appearing in two logs is listed once, as in the original program.
+     * Adds up the per-log results, after checking that no run was recorded in more than
+     * one log. Logs are checked in the order given, and each log's runs in line order, so
+     * the same folder always reports the same duplicate.
+     *
+     * @throws DuplicateRunException if a run appears in two logs
      */
     public static DailyTally combine(List<FileTally> fileTallies) {
         Map<String, Long> shippableByLine = new HashMap<>();
         long heldCases = 0;
         Set<String> heldRunNotes = new HashSet<>();
+        RunRegister runs = new RunRegister();
         for (FileTally fileTally : fileTallies) {
+            recordRunsInLineOrder(fileTally, runs);
             fileTally.shippableByLine().forEach((line, cases) -> shippableByLine.merge(line, cases, Long::sum));
             heldCases += fileTally.heldCases();
             heldRunNotes.addAll(fileTally.heldRunNotes());
         }
         return new DailyTally(shippableByLine, heldCases, heldRunNotes);
+    }
+
+    private static void recordRunsInLineOrder(FileTally fileTally, RunRegister runs) {
+        fileTally.runLocations().entrySet().stream()
+                .sorted(Map.Entry.comparingByValue(Comparator.comparingInt(RecordLocation::lineNumber)))
+                .forEach(run -> runs.record(run.getKey(), run.getValue()));
     }
 
     public long grandShippableTotal() {

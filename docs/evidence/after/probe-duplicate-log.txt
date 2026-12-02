@@ -1,0 +1,20 @@
+Probe: copy of data/ with LINE_A_shift01.log copied to LINE_A_shift01_copy.log
+  (the same 60 runs now appear in two logs; a shift log sent twice)
+Commands (run inside the copy): java -cp target/classes com.nsawam.cannery.Main stress 5 1, then the same with run
+Code: with duplicate-run detection (commit 4e52e9a)
+Date: 2026-12-02 15:11:12 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Threads: 1 for stress, 8 for run
+
+$ stress 5 1
+run 0: failed loudly: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+run 1: failed loudly: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+run 2: failed loudly: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+run 3: failed loudly: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+run 4: failed loudly: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+--- 5 runs on 1 threads: 0 wrong, 0 with a crashed worker, 5 failed loudly, 0 correct
+--- log readers opened: 755, closed: 755
+
+$ run
+Tally FAILED, no totals reported: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
+Exit code: 1
