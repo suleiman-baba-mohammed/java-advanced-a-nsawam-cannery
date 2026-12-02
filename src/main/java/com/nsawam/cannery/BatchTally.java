@@ -1,19 +1,24 @@
 package com.nsawam.cannery;
 
+import com.nsawam.cannery.exception.LogFileException;
+import com.nsawam.cannery.exception.TallyException;
 import com.nsawam.cannery.io.LogFiles;
+import com.nsawam.cannery.tally.DailyTally;
 import com.nsawam.cannery.tally.FileTally;
 import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -21,9 +26,10 @@ import java.util.concurrent.TimeUnit;
  * cases each production line produced. Quality-hold cases are counted apart, because
  * held stock cannot be shipped yet.
  *
- * <p>Each log is counted by a {@link ShiftLogCounter} into its own result, but those
- * results are still added into shared fields by the worker threads, so the concurrency
- * defects listed in DIAGNOSIS.md are still present.
+ * <p>Each log is counted on a worker thread into its own immutable {@link FileTally},
+ * returned through a {@link Future}. Only the calling thread combines the results, so
+ * the workers share nothing they could overwrite. If any log fails, the tally fails
+ * with that log's error instead of reporting partial totals.
  */
 public class BatchTally {
 
@@ -33,68 +39,56 @@ public class BatchTally {
     private final LogFiles logFiles;
     private final ShiftLogCounter counter;
 
-    // Shared tallies. These are final, so they are safe to share... right?
-    final Map<String, Long> totals = new HashMap<>();   // shippable cases per production line
-    long heldCases = 0;                                   // quality-hold cases, counted apart
-    final List<String> warnings = new ArrayList<>();     // one note per held run, for the morning shift
-
     public BatchTally(LogFiles logFiles) {
         this.logFiles = Objects.requireNonNull(logFiles, "logFiles");
         this.counter = new ShiftLogCounter(logFiles);
     }
 
-    // Count one log file and add its result to the shared tallies. A line that cannot be
-    // parsed throws MalformedRecordException or UnknownRunTypeException.
-    void processFile(Path f) {
-        try {
-            addToSharedTallies(counter.count(f));
-        } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
-        }
-    }
-
-    // Still unsafe: every worker adds into the same fields at once (DIAGNOSIS.md, defect 1).
-    private void addToSharedTallies(FileTally fileTally) {
-        fileTally.shippableByLine().forEach(
-                (line, cases) -> totals.put(line, totals.getOrDefault(line, 0L) + cases));
-        heldCases = heldCases + fileTally.heldCases();
-        fileTally.heldRunNotes().forEach(this::addWarning);
-    }
-
-    void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
-    }
-
-    /** Tallies every shift log using the given number of worker threads. */
-    public long tally(int threads) throws IOException, InterruptedException {
-        totals.clear(); heldCases = 0; warnings.clear();
+    /**
+     * Counts every shift log using the given number of worker threads.
+     *
+     * @throws TallyException for the first log, in file-name order, that could not be
+     *     counted; no totals are returned in that case
+     */
+    public DailyTally tally(int threads) throws IOException, InterruptedException {
+        List<Path> logs = logFiles.list();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : logFiles.list()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(WORKER_TIMEOUT_MINUTES, TimeUnit.MINUTES);
-        long grand = 0;
-        for (long v : totals.values()) grand += v;
-        return grand;
+        try {
+            Map<Path, Future<FileTally>> pendingResults = new LinkedHashMap<>();
+            for (Path log : logs) {
+                pendingResults.put(log, pool.submit(() -> counter.count(log)));
+            }
+            pool.shutdown();
+            pool.awaitTermination(WORKER_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+            List<FileTally> fileTallies = new ArrayList<>();
+            for (Map.Entry<Path, Future<FileTally>> pending : pendingResults.entrySet()) {
+                fileTallies.add(resultOf(pending.getKey(), pending.getValue()));
+            }
+            return DailyTally.combine(fileTallies);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Waits for one log's result, turning a worker's failure into a {@link TallyException}. */
+    private static FileTally resultOf(Path log, Future<FileTally> pendingResult) throws InterruptedException {
+        try {
+            return pendingResult.get();
+        } catch (ExecutionException workerFailure) {
+            Throwable cause = workerFailure.getCause();
+            if (cause instanceof TallyException tallyFailure) {
+                throw tallyFailure;
+            }
+            throw new LogFileException(log, cause);
+        }
     }
 
     /** Runs the tally once and prints the report for the morning shift. */
     public void runOnce(PrintStream out) throws IOException, InterruptedException {
-        long grand = tally(RUN_THREADS);
+        DailyTally result = tally(RUN_THREADS);
         out.println("Shippable cases per line:");
-        new TreeMap<>(totals).forEach((k, v) -> out.println("  " + k + ": " + v));
-        out.println("Held cases: " + heldCases + " (" + warnings.size() + " held runs)");
-        out.println("Grand shippable total: " + grand);
-    }
-
-    public long heldCases() {
-        return heldCases;
-    }
-
-    public int heldRunCount() {
-        return warnings.size();
+        new TreeMap<>(result.shippableByLine()).forEach((k, v) -> out.println("  " + k + ": " + v));
+        out.println("Held cases: " + result.heldCases() + " (" + result.heldRunCount() + " held runs)");
+        out.println("Grand shippable total: " + result.grandShippableTotal());
     }
 }

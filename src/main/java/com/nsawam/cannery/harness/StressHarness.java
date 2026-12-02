@@ -2,6 +2,7 @@ package com.nsawam.cannery.harness;
 
 import com.nsawam.cannery.BatchTally;
 import com.nsawam.cannery.io.LogFiles;
+import com.nsawam.cannery.tally.DailyTally;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Objects;
@@ -33,16 +34,16 @@ public final class StressHarness {
         int shown = 0;
         for (int i = 0; i < runs; i++) {
             int crashesBefore = crashedWorkers.get();
-            BatchTally job = new BatchTally(logFiles);
-            long grand = job.tally(threads);
+            DailyTally result = new BatchTally(logFiles).tally(threads);
+            long grand = result.grandShippableTotal();
             boolean crashed = crashedWorkers.get() > crashesBefore;
-            boolean bad = !expected.matches(grand, job.heldCases(), job.heldRunCount());
+            boolean bad = !expected.matches(grand, result.heldCases(), result.heldRunCount());
             if (crashed) crashedRuns++;
             if (bad) wrong++;
             if ((crashed || bad) && shown++ < MAX_FAILED_RUNS_SHOWN) {
                 out.println("run " + i + ": grand " + grand + " (expected " + expected.grandTotal()
-                        + "), held cases " + job.heldCases() + " (expected " + expected.heldCases()
-                        + "), held-run notes " + job.heldRunCount() + " (expected " + expected.heldRunNotes()
+                        + "), held cases " + result.heldCases() + " (expected " + expected.heldCases()
+                        + "), held-run notes " + result.heldRunCount() + " (expected " + expected.heldRunNotes()
                         + ")" + (crashed ? ", a worker thread crashed" : ""));
             }
         }
