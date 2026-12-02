@@ -32,11 +32,23 @@ java -cp target/classes com.nsawam.cannery.Main stress 500 8     # runs, then th
 java -cp target/classes com.nsawam.cannery.Main generate
 ```
 
+### When the tally cannot be trusted
+
+If any log cannot be counted (an unreadable file, a malformed line, an unknown run
+type, or workers running past the time limit), `run` prints no report. It writes one
+line to standard error and exits with code 1, so a scheduler can raise an alert:
+
+```
+Tally FAILED, no totals reported: LINE_A_shift01.log line 61: unknown run type "REWORK"
+```
+
+A successful run prints the report to standard output and exits with code 0.
+
 ## Project layout
 
 | Package | Contents |
 |---|---|
-| `com.nsawam.cannery` | `Main` (command line) and `BatchTally` (runs one counting task per log and combines the results) |
+| `com.nsawam.cannery` | `Main` and `TallyCommandLine` (commands and exit codes), and `BatchTally` (runs one counting task per log and combines the results) |
 | `com.nsawam.cannery.tally` | `ShiftLogCounter` counts one log into an immutable `FileTally`; `DailyTally` combines them |
 | `com.nsawam.cannery.report` | `TallyReport`: prints the totals for the morning shift |
 | `com.nsawam.cannery.record` | The kinds of production run (a sealed type), the parser that reads them from log lines, and its errors |
