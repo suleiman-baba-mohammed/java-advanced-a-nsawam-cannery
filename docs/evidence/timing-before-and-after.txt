@@ -1,0 +1,24 @@
+Side-by-side timing of the original and fixed code, run alternately in one session
+so both see the same machine load. Absolute times differ from the before/ and after/
+files because the machine was under different load on each occasion; compare rows
+within this file only.
+
+Original: commit 559425b, java -cp <classes> BatchTally stress 200 <threads>
+Fixed:    commit f0cd22c, java -cp target/classes com.nsawam.cannery.Main stress 200 <threads>
+Date: 2026-12-02 11:46:51 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Machine: 8 logical CPUs, MINGW64_NT-10.0-26300
+
+Round  Code      Threads   Time (ms)  Result
+1      original  16             2825  200 wrong, 43 with a crashed worker, 0 correct
+1      original  1             10668  0 wrong, 0 with a crashed worker, 200 correct
+1      fixed     16             4202  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+1      fixed     1             10934  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+2      original  16             3892  200 wrong, 40 with a crashed worker, 0 correct
+2      original  1             10553  0 wrong, 0 with a crashed worker, 200 correct
+2      fixed     16             3957  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+2      fixed     1             10743  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+3      original  16             3895  200 wrong, 39 with a crashed worker, 0 correct
+3      original  1             10504  0 wrong, 0 with a crashed worker, 200 correct
+3      fixed     16             3863  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+3      fixed     1             11152  0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct

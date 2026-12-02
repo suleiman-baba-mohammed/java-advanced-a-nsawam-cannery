@@ -1,0 +1,14 @@
+Command: java -cp target/classes com.nsawam.cannery.Main run
+Code: fixed (commit f0cd22c)
+Date: 2026-12-02 11:45:47 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Machine: 8 logical CPUs, MINGW64_NT-10.0-26300
+Wall-clock time: 281 ms
+Exit code: 0
+
+Shippable cases per line:
+  LINE_A: 272569
+  LINE_B: 275978
+  LINE_C: 273710
+Held cases: 73815 (740 held runs)
+Grand shippable total: 822257

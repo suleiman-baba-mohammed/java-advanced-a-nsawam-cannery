@@ -1,0 +1,20 @@
+Probe: copy of data/ with one extra line appended to LINE_A_shift01.log:
+  LINE_A,LINE_A-S1-61,STANDARD
+Commands (run inside the copy): java -cp target/classes com.nsawam.cannery.Main stress 5 1, then the same with run
+Code: fixed (commit f0cd22c)
+Date: 2026-12-02 11:46:40 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Threads: 1 for stress, 8 for run
+
+$ stress 5 1
+run 0: failed loudly: LINE_A_shift01.log line 61: expected 4 fields but found 3
+run 1: failed loudly: LINE_A_shift01.log line 61: expected 4 fields but found 3
+run 2: failed loudly: LINE_A_shift01.log line 61: expected 4 fields but found 3
+run 3: failed loudly: LINE_A_shift01.log line 61: expected 4 fields but found 3
+run 4: failed loudly: LINE_A_shift01.log line 61: expected 4 fields but found 3
+--- 5 runs on 1 threads: 0 wrong, 0 with a crashed worker, 5 failed loudly, 0 correct
+--- log readers opened: 750, closed: 750
+
+$ run
+Tally FAILED, no totals reported: LINE_A_shift01.log line 61: expected 4 fields but found 3
+Exit code: 1
