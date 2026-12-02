@@ -36,7 +36,9 @@ java -cp target/classes com.nsawam.cannery.Main generate
 
 | Package | Contents |
 |---|---|
-| `com.nsawam.cannery` | `Main` (command line) and `BatchTally` (the tally job) |
+| `com.nsawam.cannery` | `Main` (command line) and `BatchTally` (runs one counting task per log and combines the results) |
+| `com.nsawam.cannery.tally` | `ShiftLogCounter` counts one log into an immutable `FileTally`; `DailyTally` combines them |
+| `com.nsawam.cannery.report` | `TallyReport`: prints the totals for the morning shift |
 | `com.nsawam.cannery.record` | The kinds of production run (a sealed type), the parser that reads them from log lines, and its errors |
 | `com.nsawam.cannery.exception` | `TallyException`, the base of every reason the tally refuses to report |
 | `com.nsawam.cannery.io` | `LogFiles`: lists and opens the shift logs, counting readers opened and closed |

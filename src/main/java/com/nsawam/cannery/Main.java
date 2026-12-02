@@ -4,6 +4,8 @@ import com.nsawam.cannery.harness.ExpectedTally;
 import com.nsawam.cannery.harness.SampleDataGenerator;
 import com.nsawam.cannery.harness.StressHarness;
 import com.nsawam.cannery.io.LogFiles;
+import com.nsawam.cannery.report.TallyReport;
+import com.nsawam.cannery.tally.DailyTally;
 
 /**
  * Command-line entry point.
@@ -18,6 +20,7 @@ public final class Main {
 
     private static final int DEFAULT_STRESS_RUNS = 200;
     private static final int DEFAULT_STRESS_THREADS = 16;
+    private static final int RUN_THREADS = 8;
 
     private Main() {
     }
@@ -30,8 +33,13 @@ public final class Main {
             case "stress" -> new StressHarness(logFiles, System.out).run(
                     intArgument(args, 1, DEFAULT_STRESS_RUNS),
                     intArgument(args, 2, DEFAULT_STRESS_THREADS));
-            default -> new BatchTally(logFiles).runOnce(System.out);
+            default -> runOnce(logFiles);
         }
+    }
+
+    private static void runOnce(LogFiles logFiles) throws Exception {
+        DailyTally tally = new BatchTally(logFiles).tally(RUN_THREADS);
+        new TallyReport(System.out).print(tally);
     }
 
     private static void generate(LogFiles logFiles) throws Exception {

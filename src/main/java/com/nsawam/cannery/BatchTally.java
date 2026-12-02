@@ -7,14 +7,12 @@ import com.nsawam.cannery.tally.DailyTally;
 import com.nsawam.cannery.tally.FileTally;
 import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,7 +31,6 @@ import java.util.concurrent.TimeUnit;
  */
 public class BatchTally {
 
-    private static final int RUN_THREADS = 8;
     private static final long WORKER_TIMEOUT_MINUTES = 1;
 
     private final LogFiles logFiles;
@@ -81,14 +78,5 @@ public class BatchTally {
             }
             throw new LogFileException(log, cause);
         }
-    }
-
-    /** Runs the tally once and prints the report for the morning shift. */
-    public void runOnce(PrintStream out) throws IOException, InterruptedException {
-        DailyTally result = tally(RUN_THREADS);
-        out.println("Shippable cases per line:");
-        new TreeMap<>(result.shippableByLine()).forEach((k, v) -> out.println("  " + k + ": " + v));
-        out.println("Held cases: " + result.heldCases() + " (" + result.heldRunCount() + " held runs)");
-        out.println("Grand shippable total: " + result.grandShippableTotal());
     }
 }

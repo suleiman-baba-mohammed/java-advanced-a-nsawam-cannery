@@ -12,10 +12,7 @@ import com.nsawam.cannery.record.MalformedRecordException;
 import com.nsawam.cannery.record.RecordLocation;
 import com.nsawam.cannery.record.UnknownRunTypeException;
 import com.nsawam.cannery.tally.DailyTally;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -68,25 +65,6 @@ class BatchTallyTest {
         assertEquals(235, result.grandShippableTotal());
         assertEquals(40, result.heldCases());
         assertEquals(1, result.heldRunCount());
-    }
-
-    @Test
-    void reportListsLinesInOrderThenHeldCasesThenGrandTotal() throws Exception {
-        writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,STANDARD,75");
-        writeLog("LINE_A_shift01.log",
-                "LINE_A,LINE_A-S1-1,STANDARD,100",
-                "LINE_A,LINE_A-S1-2,QUALITY_HOLD,40");
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-
-        new BatchTally(new LogFiles(dataDir)).runOnce(new PrintStream(captured, true, StandardCharsets.UTF_8));
-
-        assertEquals(String.join(System.lineSeparator(),
-                "Shippable cases per line:",
-                "  LINE_A: 100",
-                "  LINE_B: 75",
-                "Held cases: 40 (1 held runs)",
-                "Grand shippable total: 175",
-                ""), captured.toString(StandardCharsets.UTF_8));
     }
 
     @Test
