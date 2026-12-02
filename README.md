@@ -37,6 +37,8 @@ java -cp target/classes com.nsawam.cannery.Main generate
 | Package | Contents |
 |---|---|
 | `com.nsawam.cannery` | `Main` (command line) and `BatchTally` (the tally job) |
+| `com.nsawam.cannery.record` | The kinds of production run (a sealed type), the parser that reads them from log lines, and its errors |
+| `com.nsawam.cannery.exception` | `TallyException`, the base of every reason the tally refuses to report |
 | `com.nsawam.cannery.io` | `LogFiles`: lists and opens the shift logs, counting readers opened and closed |
 | `com.nsawam.cannery.harness` | The stress harness, the sample data generator and the expected answer |
 
