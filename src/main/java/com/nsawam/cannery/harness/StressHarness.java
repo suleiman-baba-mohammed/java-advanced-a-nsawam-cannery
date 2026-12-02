@@ -79,6 +79,6 @@ public final class StressHarness {
     private static String describeWrongResult(ExpectedTally expected, DailyTally result) {
         return "grand " + result.grandShippableTotal() + " (expected " + expected.grandTotal()
                 + "), held cases " + result.heldCases() + " (expected " + expected.heldCases()
-                + "), held-run notes " + result.heldRunCount() + " (expected " + expected.heldRunNotes() + ")";
+                + "), held-run notes " + result.heldRunCount() + " (expected " + expected.heldRunCount() + ")";
     }
 }

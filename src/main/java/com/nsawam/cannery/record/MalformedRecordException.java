@@ -1,14 +1,15 @@
 package com.nsawam.cannery.record;
 
 import com.nsawam.cannery.exception.TallyException;
+import java.util.Objects;
 
 /** A shift log line that does not have the shape {@code line,runId,type,cases}. */
-public class MalformedRecordException extends TallyException {
+public final class MalformedRecordException extends TallyException {
 
     private final RecordLocation location;
 
     public MalformedRecordException(RecordLocation location, String problem) {
-        super(location + ": " + problem);
+        super(Objects.requireNonNull(location, "location") + ": " + Objects.requireNonNull(problem, "problem"));
         this.location = location;
     }
 

@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
  * the workers share nothing they could overwrite. If any log fails, or the workers do
  * not finish within the time limit, the tally fails instead of reporting partial totals.
  */
-public class BatchTally {
+public final class BatchTally {
 
     static final Duration DEFAULT_TIME_LIMIT = Duration.ofMinutes(1);
 
@@ -56,11 +56,15 @@ public class BatchTally {
     /**
      * Counts every shift log using the given number of worker threads.
      *
+     * @throws IllegalArgumentException if {@code threads} is below 1
      * @throws TallyTimeoutException if the workers do not finish within the time limit
      * @throws TallyException for the first log, in file-name order, that could not be
      *     counted; no totals are returned in either case
      */
     public DailyTally tally(int threads) throws IOException, InterruptedException {
+        if (threads < 1) {
+            throw new IllegalArgumentException("threads must be at least 1 but was " + threads);
+        }
         List<Path> logs = logFiles.list();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {

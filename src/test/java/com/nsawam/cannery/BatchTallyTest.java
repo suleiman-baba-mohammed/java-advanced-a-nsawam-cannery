@@ -61,7 +61,7 @@ class BatchTallyTest {
 
             assertEquals(expected.grandTotal(), result.grandShippableTotal(), "grand total on repeat " + repeat);
             assertEquals(expected.heldCases(), result.heldCases(), "held cases on repeat " + repeat);
-            assertEquals(expected.heldRunNotes(), result.heldRunCount(), "held runs on repeat " + repeat);
+            assertEquals(expected.heldRunCount(), result.heldRunCount(), "held runs on repeat " + repeat);
         }
     }
 
@@ -191,6 +191,15 @@ class BatchTallyTest {
     }
 
     @Test
+    void rejectsFewerThanOneThread() {
+        BatchTally job = new BatchTally(new LogFiles(dataDir));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> job.tally(0));
+
+        assertEquals("threads must be at least 1 but was 0", error.getMessage());
+    }
+
+    @Test
     void rejectsATimeLimitThatIsNotPositive() {
         LogFiles logFiles = new LogFiles(dataDir);
         ShiftLogCounter counter = new ShiftLogCounter(logFiles);
@@ -209,7 +218,7 @@ class BatchTallyTest {
     private static void assertMatches(ExpectedTally expected, DailyTally result) {
         assertEquals(expected.grandTotal(), result.grandShippableTotal());
         assertEquals(expected.heldCases(), result.heldCases());
-        assertEquals(expected.heldRunNotes(), result.heldRunCount());
+        assertEquals(expected.heldRunCount(), result.heldRunCount());
     }
 
     private Path writeLog(String fileName, String... lines) throws IOException {
