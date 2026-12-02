@@ -1,0 +1,19 @@
+Command: java -cp target/classes BatchTally stress 200 2
+Code: original starter (commit 559425b)
+Date: 2026-12-02 09:19:48 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Machine: 8 logical CPUs, MINGW64_NT-10.0-26300
+Wall-clock time: 2213 ms
+
+run 0: grand 664264 (expected 822257), held cases 60398 (expected 73815), held-run notes 556 (expected 740), a worker thread crashed
+run 1: grand 736772 (expected 822257), held cases 68099 (expected 73815), held-run notes 644 (expected 740), a worker thread crashed
+run 2: grand 800258 (expected 822257), held cases 73815 (expected 73815), held-run notes 729 (expected 740)
+run 3: grand 793089 (expected 822257), held cases 73815 (expected 73815), held-run notes 703 (expected 740)
+run 4: grand 803249 (expected 822257), held cases 73736 (expected 73815), held-run notes 702 (expected 740)
+run 5: grand 791212 (expected 822257), held cases 73815 (expected 73815), held-run notes 705 (expected 740)
+run 6: grand 786807 (expected 822257), held cases 73754 (expected 73815), held-run notes 693 (expected 740)
+run 7: grand 669577 (expected 822257), held cases 62221 (expected 73815), held-run notes 553 (expected 740), a worker thread crashed
+run 8: grand 791528 (expected 822257), held cases 72387 (expected 73815), held-run notes 700 (expected 740), a worker thread crashed
+run 9: grand 808888 (expected 822257), held cases 73815 (expected 73815), held-run notes 722 (expected 740)
+--- 200 runs on 2 threads: 200 wrong, 24 with a crashed worker, 0 correct
+--- log readers opened: 30000, closed: 0

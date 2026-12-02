@@ -1,0 +1,9 @@
+Command: java -cp target/classes BatchTally stress 200 1
+Code: original starter (commit 559425b)
+Date: 2026-12-02 09:20:05 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Machine: 8 logical CPUs, MINGW64_NT-10.0-26300
+Wall-clock time: 2771 ms
+
+--- 200 runs on 1 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 0
