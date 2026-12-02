@@ -1,6 +1,7 @@
 package com.nsawam.cannery.tally;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.nsawam.cannery.record.RecordLocation;
 import java.nio.file.Path;
@@ -16,5 +17,15 @@ class DuplicateRunExceptionTest {
 
         assertEquals("run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1",
                 error.getMessage());
+    }
+
+    @Test
+    void namesAMissingLocation() {
+        RecordLocation firstSeen = new RecordLocation(Path.of("LINE_A_shift01.log"), 1);
+
+        NullPointerException error = assertThrows(NullPointerException.class,
+                () -> new DuplicateRunException("LINE_A-S1-1", firstSeen, null));
+
+        assertEquals("seenAgain", error.getMessage());
     }
 }

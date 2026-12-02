@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
  * the workers share nothing they could overwrite. If any log fails, or the workers do
  * not finish within the time limit, the tally fails instead of reporting partial totals.
  */
-public class BatchTally {
+public final class BatchTally {
 
     static final Duration DEFAULT_TIME_LIMIT = Duration.ofMinutes(1);
 
