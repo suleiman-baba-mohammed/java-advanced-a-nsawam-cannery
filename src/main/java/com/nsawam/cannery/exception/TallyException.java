@@ -9,4 +9,8 @@ public abstract class TallyException extends RuntimeException {
     protected TallyException(String message) {
         super(message);
     }
+
+    protected TallyException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

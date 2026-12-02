@@ -1,23 +1,25 @@
 package com.nsawam.cannery;
 
+import com.nsawam.cannery.exception.LogFileException;
+import com.nsawam.cannery.exception.TallyException;
+import com.nsawam.cannery.exception.TallyTimeoutException;
 import com.nsawam.cannery.io.LogFiles;
-import com.nsawam.cannery.record.ProductionRecord;
-import com.nsawam.cannery.record.QualityHoldRun;
-import com.nsawam.cannery.record.RecordLocation;
-import com.nsawam.cannery.record.RecordParser;
-import com.nsawam.cannery.record.StandardRun;
-import java.io.BufferedReader;
+import com.nsawam.cannery.tally.DailyTally;
+import com.nsawam.cannery.tally.FileTally;
+import com.nsawam.cannery.tally.LogCounter;
+import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -25,84 +27,73 @@ import java.util.concurrent.TimeUnit;
  * cases each production line produced. Quality-hold cases are counted apart, because
  * held stock cannot be shipped yet.
  *
- * <p>Log lines are parsed into typed records, so unknown run types and malformed lines
- * are rejected, and every log reader is closed. The concurrency defects listed in
- * DIAGNOSIS.md are still present.
+ * <p>Each log is counted on a worker thread into its own immutable {@link FileTally},
+ * returned through a {@link Future}. Only the calling thread combines the results, so
+ * the workers share nothing they could overwrite. If any log fails, or the workers do
+ * not finish within the time limit, the tally fails instead of reporting partial totals.
  */
 public class BatchTally {
 
-    private static final int RUN_THREADS = 8;
-    private static final long WORKER_TIMEOUT_MINUTES = 1;
+    static final Duration DEFAULT_TIME_LIMIT = Duration.ofMinutes(1);
 
     private final LogFiles logFiles;
-
-    // Shared tallies. These are final, so they are safe to share... right?
-    final Map<String, Long> totals = new HashMap<>();   // shippable cases per production line
-    long heldCases = 0;                                   // quality-hold cases, counted apart
-    final List<String> warnings = new ArrayList<>();     // one note per held run, for the morning shift
+    private final LogCounter counter;
+    private final Duration timeLimit;
 
     public BatchTally(LogFiles logFiles) {
+        this(logFiles, new ShiftLogCounter(logFiles), DEFAULT_TIME_LIMIT);
+    }
+
+    BatchTally(LogFiles logFiles, LogCounter counter, Duration timeLimit) {
         this.logFiles = Objects.requireNonNull(logFiles, "logFiles");
-    }
-
-    // Read one log file and add its records to the shared tallies. A line that cannot be
-    // parsed throws MalformedRecordException or UnknownRunTypeException.
-    void processFile(Path f) {
-        try (BufferedReader r = logFiles.open(f)) {
-            String line;
-            int lineNumber = 0;
-            while ((line = r.readLine()) != null) {
-                lineNumber++;
-                ProductionRecord record = RecordParser.parse(new RecordLocation(f, lineNumber), line);
-                switch (record) {
-                    case StandardRun run -> totals.put(run.productionLine(),
-                            totals.getOrDefault(run.productionLine(), 0L) + run.cases());
-                    case QualityHoldRun run -> {
-                        heldCases = heldCases + run.cases();
-                        addWarning("Held: " + run.cases() + " cases on " + run.productionLine()
-                                + ", run " + run.runId());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
+        this.counter = Objects.requireNonNull(counter, "counter");
+        this.timeLimit = Objects.requireNonNull(timeLimit, "timeLimit");
+        if (timeLimit.isNegative() || timeLimit.isZero()) {
+            throw new IllegalArgumentException("timeLimit must be positive but was " + timeLimit);
         }
     }
 
-    void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
-    }
-
-    /** Tallies every shift log using the given number of worker threads. */
-    public long tally(int threads) throws IOException, InterruptedException {
-        totals.clear(); heldCases = 0; warnings.clear();
+    /**
+     * Counts every shift log using the given number of worker threads.
+     *
+     * @throws TallyTimeoutException if the workers do not finish within the time limit
+     * @throws TallyException for the first log, in file-name order, that could not be
+     *     counted; no totals are returned in either case
+     */
+    public DailyTally tally(int threads) throws IOException, InterruptedException {
+        List<Path> logs = logFiles.list();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : logFiles.list()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(WORKER_TIMEOUT_MINUTES, TimeUnit.MINUTES);
-        long grand = 0;
-        for (long v : totals.values()) grand += v;
-        return grand;
+        try {
+            Map<Path, Future<FileTally>> pendingResults = new LinkedHashMap<>();
+            for (Path log : logs) {
+                pendingResults.put(log, pool.submit(() -> counter.count(log)));
+            }
+            pool.shutdown();
+            if (!pool.awaitTermination(timeLimit.toMillis(), TimeUnit.MILLISECONDS)) {
+                long unfinished = pendingResults.values().stream().filter(result -> !result.isDone()).count();
+                throw new TallyTimeoutException(timeLimit, unfinished, logs.size());
+            }
+            List<FileTally> fileTallies = new ArrayList<>();
+            for (Map.Entry<Path, Future<FileTally>> pending : pendingResults.entrySet()) {
+                fileTallies.add(resultOf(pending.getKey(), pending.getValue()));
+            }
+            return DailyTally.combine(fileTallies);
+        } finally {
+            // Stops any worker still running, including after a timeout or a failure.
+            pool.shutdownNow();
+        }
     }
 
-    /** Runs the tally once and prints the report for the morning shift. */
-    public void runOnce(PrintStream out) throws IOException, InterruptedException {
-        long grand = tally(RUN_THREADS);
-        out.println("Shippable cases per line:");
-        new TreeMap<>(totals).forEach((k, v) -> out.println("  " + k + ": " + v));
-        out.println("Held cases: " + heldCases + " (" + warnings.size() + " held runs)");
-        out.println("Grand shippable total: " + grand);
-    }
-
-    public long heldCases() {
-        return heldCases;
-    }
-
-    public int heldRunCount() {
-        return warnings.size();
+    /** Waits for one log's result, turning a worker's failure into a {@link TallyException}. */
+    private static FileTally resultOf(Path log, Future<FileTally> pendingResult) throws InterruptedException {
+        try {
+            return pendingResult.get();
+        } catch (ExecutionException workerFailure) {
+            Throwable cause = workerFailure.getCause();
+            if (cause instanceof TallyException tallyFailure) {
+                throw tallyFailure;
+            }
+            throw new LogFileException(log, cause);
+        }
     }
 }

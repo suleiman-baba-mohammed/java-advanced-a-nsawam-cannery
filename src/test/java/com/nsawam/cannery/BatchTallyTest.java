@@ -1,31 +1,42 @@
 package com.nsawam.cannery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.nsawam.cannery.exception.LogFileException;
+import com.nsawam.cannery.exception.TallyTimeoutException;
 import com.nsawam.cannery.harness.ExpectedTally;
 import com.nsawam.cannery.harness.SampleDataGenerator;
 import com.nsawam.cannery.io.LogFiles;
 import com.nsawam.cannery.record.MalformedRecordException;
 import com.nsawam.cannery.record.RecordLocation;
 import com.nsawam.cannery.record.UnknownRunTypeException;
-import java.io.ByteArrayOutputStream;
+import com.nsawam.cannery.tally.DailyTally;
+import com.nsawam.cannery.tally.FileTally;
+import com.nsawam.cannery.tally.LogCounter;
+import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Pins down what the tally reports when no concurrency is involved. A single worker
- * thread avoids the races described in DIAGNOSIS.md, so these results are stable.
- */
 class BatchTallyTest {
 
     private static final int SINGLE_THREAD = 1;
+    private static final int STRESS_THREADS = 16;
+    private static final int STRESS_REPEATS = 50;
+    private static final Duration SHORT_TIME_LIMIT = Duration.ofMillis(200);
+    private static final long WORKER_STOP_WAIT_SECONDS = 5;
 
     @TempDir
     Path dataDir;
@@ -33,13 +44,24 @@ class BatchTallyTest {
     @Test
     void singleThreadTallyMatchesTheKnownAnswer() throws Exception {
         ExpectedTally expected = new SampleDataGenerator(dataDir).generate();
+
+        DailyTally result = new BatchTally(new LogFiles(dataDir)).tally(SINGLE_THREAD);
+
+        assertMatches(expected, result);
+    }
+
+    @Test
+    void manyThreadsGiveTheKnownAnswerEveryTime() throws Exception {
+        ExpectedTally expected = new SampleDataGenerator(dataDir).generate();
         BatchTally job = new BatchTally(new LogFiles(dataDir));
 
-        long grandTotal = job.tally(SINGLE_THREAD);
+        for (int repeat = 1; repeat <= STRESS_REPEATS; repeat++) {
+            DailyTally result = job.tally(STRESS_THREADS);
 
-        assertEquals(expected.grandTotal(), grandTotal);
-        assertEquals(expected.heldCases(), job.heldCases());
-        assertEquals(expected.heldRunNotes(), job.heldRunCount());
+            assertEquals(expected.grandTotal(), result.grandShippableTotal(), "grand total on repeat " + repeat);
+            assertEquals(expected.heldCases(), result.heldCases(), "held cases on repeat " + repeat);
+            assertEquals(expected.heldRunNotes(), result.heldRunCount(), "held runs on repeat " + repeat);
+        }
     }
 
     @Test
@@ -50,58 +72,61 @@ class BatchTallyTest {
                 "LINE_A,LINE_A-S1-3,STANDARD,60");
         writeLog("LINE_B_shift01.log",
                 "LINE_B,LINE_B-S1-1,STANDARD,75");
-        BatchTally job = new BatchTally(new LogFiles(dataDir));
 
-        long grandTotal = job.tally(SINGLE_THREAD);
+        DailyTally result = new BatchTally(new LogFiles(dataDir)).tally(STRESS_THREADS);
 
-        assertEquals(235, grandTotal);
-        assertEquals(40, job.heldCases());
-        assertEquals(1, job.heldRunCount());
+        assertEquals(235, result.grandShippableTotal());
+        assertEquals(40, result.heldCases());
+        assertEquals(1, result.heldRunCount());
     }
 
     @Test
-    void reportListsLinesInOrderThenHeldCasesThenGrandTotal() throws Exception {
-        // One file means one worker, so the shared-map race (DIAGNOSIS.md, defect 1)
-        // cannot lose an update while the report format is being checked.
-        writeLog("MIXED_shift01.log",
+    void failsWithTheUnknownRunTypeInsteadOfDroppingIt() throws Exception {
+        writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        Path rework = writeLog("LINE_B_shift01.log",
                 "LINE_B,LINE_B-S1-1,STANDARD,75",
-                "LINE_A,LINE_A-S1-1,STANDARD,100",
-                "LINE_A,LINE_A-S1-2,QUALITY_HOLD,40");
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+                "LINE_B,LINE_B-S1-2,REWORK,500");
 
-        new BatchTally(new LogFiles(dataDir)).runOnce(new PrintStream(captured, true, StandardCharsets.UTF_8));
+        UnknownRunTypeException error = assertThrows(UnknownRunTypeException.class,
+                () -> new BatchTally(new LogFiles(dataDir)).tally(STRESS_THREADS));
 
-        assertEquals(String.join(System.lineSeparator(),
-                "Shippable cases per line:",
-                "  LINE_A: 100",
-                "  LINE_B: 75",
-                "Held cases: 40 (1 held runs)",
-                "Grand shippable total: 175",
-                ""), captured.toString(StandardCharsets.UTF_8));
+        assertEquals(new RecordLocation(rework, 2), error.location());
     }
 
     @Test
-    void refusesARunTypeItHasNotBeenTaughtToCount() throws Exception {
-        Path log = writeLog("LINE_A_shift01.log",
-                "LINE_A,LINE_A-S1-1,STANDARD,100",
-                "LINE_A,LINE_A-S1-2,REWORK,500");
-        BatchTally job = new BatchTally(new LogFiles(dataDir));
+    void failsWithTheMalformedLineAndStillClosesEveryReader() throws Exception {
+        writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        Path broken = writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,STANDARD");
+        LogFiles logFiles = new LogFiles(dataDir);
 
-        UnknownRunTypeException error = assertThrows(UnknownRunTypeException.class, () -> job.processFile(log));
+        MalformedRecordException error = assertThrows(MalformedRecordException.class,
+                () -> new BatchTally(logFiles).tally(STRESS_THREADS));
 
-        assertEquals(new RecordLocation(log, 2), error.location());
+        assertEquals(new RecordLocation(broken, 1), error.location());
+        assertEquals(logFiles.readersOpened(), logFiles.readersClosed());
     }
 
     @Test
-    void refusesAMalformedLine() throws Exception {
-        Path log = writeLog("LINE_A_shift01.log",
-                "LINE_A,LINE_A-S1-1,STANDARD,100",
-                "LINE_A,LINE_A-S1-2,STANDARD");
-        BatchTally job = new BatchTally(new LogFiles(dataDir));
+    void failsNamingALogThatCannotBeRead() throws Exception {
+        writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        Path unreadable = Files.createDirectory(dataDir.resolve("LINE_B_shift01.log"));
 
-        MalformedRecordException error = assertThrows(MalformedRecordException.class, () -> job.processFile(log));
+        LogFileException error = assertThrows(LogFileException.class,
+                () -> new BatchTally(new LogFiles(dataDir)).tally(STRESS_THREADS));
 
-        assertEquals(new RecordLocation(log, 2), error.location());
+        assertEquals(unreadable, error.file());
+        assertInstanceOf(IOException.class, error.getCause());
+    }
+
+    @Test
+    void reportsTheFirstBadLogInFileNameOrder() throws Exception {
+        Path first = writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,REWORK,10");
+        writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,REWORK,20");
+
+        UnknownRunTypeException error = assertThrows(UnknownRunTypeException.class,
+                () -> new BatchTally(new LogFiles(dataDir)).tally(STRESS_THREADS));
+
+        assertEquals(first, error.location().file());
     }
 
     @Test
@@ -109,21 +134,67 @@ class BatchTallyTest {
         new SampleDataGenerator(dataDir).generate();
         LogFiles logFiles = new LogFiles(dataDir);
 
-        new BatchTally(logFiles).tally(SINGLE_THREAD);
+        new BatchTally(logFiles).tally(STRESS_THREADS);
 
         assertEquals(SampleDataGenerator.FILES, logFiles.readersOpened());
         assertEquals(logFiles.readersOpened(), logFiles.readersClosed());
     }
 
     @Test
-    void closesTheReaderEvenWhenALineIsRejected() throws Exception {
-        Path log = writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD");
+    void failsInsteadOfReportingPartialTotalsWhenWorkersRunPastTheTimeLimit() throws Exception {
+        writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,STANDARD,75");
+        CountDownLatch slowWorkerStopped = new CountDownLatch(1);
+        LogCounter stuckOnLineB = log -> {
+            if (log.getFileName().toString().startsWith("LINE_B")) {
+                waitUntilInterrupted(slowWorkerStopped);
+            }
+            return new FileTally(Map.of("LINE_A", 100L), 0, Set.of());
+        };
+        BatchTally job = new BatchTally(new LogFiles(dataDir), stuckOnLineB, SHORT_TIME_LIMIT);
+
+        TallyTimeoutException error = assertThrows(TallyTimeoutException.class, () -> job.tally(STRESS_THREADS));
+
+        assertEquals(1, error.unfinishedLogs());
+        assertTrue(slowWorkerStopped.await(WORKER_STOP_WAIT_SECONDS, TimeUnit.SECONDS),
+                "the unfinished worker should be told to stop");
+    }
+
+    @Test
+    void reportsAnUnexpectedWorkerFailureAgainstItsLog() throws Exception {
+        Path log = writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        IllegalStateException bug = new IllegalStateException("unexpected");
+        LogCounter failing = ignored -> {
+            throw bug;
+        };
+        BatchTally job = new BatchTally(new LogFiles(dataDir), failing, BatchTally.DEFAULT_TIME_LIMIT);
+
+        LogFileException error = assertThrows(LogFileException.class, () -> job.tally(STRESS_THREADS));
+
+        assertEquals(log, error.file());
+        assertSame(bug, error.getCause());
+    }
+
+    @Test
+    void rejectsATimeLimitThatIsNotPositive() {
         LogFiles logFiles = new LogFiles(dataDir);
+        ShiftLogCounter counter = new ShiftLogCounter(logFiles);
 
-        assertThrows(MalformedRecordException.class, () -> new BatchTally(logFiles).processFile(log));
+        assertThrows(IllegalArgumentException.class, () -> new BatchTally(logFiles, counter, Duration.ZERO));
+    }
 
-        assertEquals(1, logFiles.readersOpened());
-        assertEquals(1, logFiles.readersClosed());
+    private static void waitUntilInterrupted(CountDownLatch stopped) {
+        try {
+            Thread.sleep(Long.MAX_VALUE);
+        } catch (InterruptedException expected) {
+            stopped.countDown();
+        }
+    }
+
+    private static void assertMatches(ExpectedTally expected, DailyTally result) {
+        assertEquals(expected.grandTotal(), result.grandShippableTotal());
+        assertEquals(expected.heldCases(), result.heldCases());
+        assertEquals(expected.heldRunNotes(), result.heldRunCount());
     }
 
     private Path writeLog(String fileName, String... lines) throws IOException {

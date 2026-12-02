@@ -1,0 +1,10 @@
+Command: java -cp target/classes com.nsawam.cannery.Main stress 200 1
+Code: fixed (commit f0cd22c)
+Date: 2026-12-02 11:46:27 +0000
+JDK: openjdk version "25.0.5.0.2" 2026-10-22 LTS
+Machine: 8 logical CPUs, MINGW64_NT-10.0-26300
+Wall-clock time: 11164 ms
+Exit code: 0
+
+--- 200 runs on 1 threads: 0 wrong, 0 with a crashed worker, 0 failed loudly, 200 correct
+--- log readers opened: 30000, closed: 30000
