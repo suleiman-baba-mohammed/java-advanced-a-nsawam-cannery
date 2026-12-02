@@ -61,7 +61,7 @@ class BatchTallyTest {
 
             assertEquals(expected.grandTotal(), result.grandShippableTotal(), "grand total on repeat " + repeat);
             assertEquals(expected.heldCases(), result.heldCases(), "held cases on repeat " + repeat);
-            assertEquals(expected.heldRunNotes(), result.heldRunCount(), "held runs on repeat " + repeat);
+            assertEquals(expected.heldRunCount(), result.heldRunCount(), "held runs on repeat " + repeat);
         }
     }
 
@@ -218,7 +218,7 @@ class BatchTallyTest {
     private static void assertMatches(ExpectedTally expected, DailyTally result) {
         assertEquals(expected.grandTotal(), result.grandShippableTotal());
         assertEquals(expected.heldCases(), result.heldCases());
-        assertEquals(expected.heldRunNotes(), result.heldRunCount());
+        assertEquals(expected.heldRunCount(), result.heldRunCount());
     }
 
     private Path writeLog(String fileName, String... lines) throws IOException {

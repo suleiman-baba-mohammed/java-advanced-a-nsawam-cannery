@@ -6,9 +6,9 @@ import java.nio.file.Path;
 
 /**
  * The known correct answer for a set of sample logs, stored in the data folder as
- * {@code EXPECTED.txt} in the form {@code grandTotal,heldCases,heldRunNotes}.
+ * {@code EXPECTED.txt} in the form {@code grandTotal,heldCases,heldRunCount}.
  */
-public record ExpectedTally(long grandTotal, long heldCases, int heldRunNotes) {
+public record ExpectedTally(long grandTotal, long heldCases, int heldRunCount) {
 
     static final String FILE_NAME = "EXPECTED.txt";
 
@@ -28,12 +28,12 @@ public record ExpectedTally(long grandTotal, long heldCases, int heldRunNotes) {
 
     public void writeTo(Path dataDir) throws IOException {
         Files.writeString(dataDir.resolve(FILE_NAME),
-                grandTotal + SEPARATOR + heldCases + SEPARATOR + heldRunNotes + "\n");
+                grandTotal + SEPARATOR + heldCases + SEPARATOR + heldRunCount + "\n");
     }
 
-    public boolean matches(long actualGrandTotal, long actualHeldCases, int actualHeldRunNotes) {
+    public boolean matches(long actualGrandTotal, long actualHeldCases, int actualHeldRunCount) {
         return actualGrandTotal == grandTotal
                 && actualHeldCases == heldCases
-                && actualHeldRunNotes == heldRunNotes;
+                && actualHeldRunCount == heldRunCount;
     }
 }

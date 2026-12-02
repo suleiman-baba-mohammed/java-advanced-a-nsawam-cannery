@@ -34,31 +34,37 @@ public final class SampleDataGenerator {
     public ExpectedTally generate() throws IOException {
         Files.createDirectories(dataDir);
         deleteExistingLogs();
-        Random rnd = new Random(SEED);
-        long expectedGrand = 0;
-        long expectedHeld = 0;
-        Set<String> expectedWarnings = new HashSet<>();
-        for (int i = 0; i < FILES; i++) {
-            StringBuilder sb = new StringBuilder();
-            String lineId = "LINE_" + (char) ('A' + (i % PRODUCTION_LINES));
-            int shift = i / PRODUCTION_LINES + 1;
-            for (int j = 0; j < RECORDS_PER_FILE; j++) {
-                String runId = lineId + "-S" + shift + "-" + (j + 1);
-                long cases = MIN_CASES + rnd.nextInt(CASES_RANGE);
-                if (rnd.nextInt(ONE_IN_N_RUNS_HELD) == 0) {
-                    sb.append(lineId).append(',').append(runId).append(",QUALITY_HOLD,").append(cases).append('\n');
-                    expectedHeld += cases;
-                    expectedWarnings.add("Held: " + cases + " cases on " + lineId + ", run " + runId);
+        Random random = new Random(SEED);
+        long expectedGrandTotal = 0;
+        long expectedHeldCases = 0;
+        Set<String> expectedHeldRunNotes = new HashSet<>();
+        for (int fileIndex = 0; fileIndex < FILES; fileIndex++) {
+            StringBuilder logText = new StringBuilder();
+            String lineId = "LINE_" + (char) ('A' + (fileIndex % PRODUCTION_LINES));
+            int shift = fileIndex / PRODUCTION_LINES + 1;
+            for (int runNumber = 1; runNumber <= RECORDS_PER_FILE; runNumber++) {
+                String runId = lineId + "-S" + shift + "-" + runNumber;
+                long cases = MIN_CASES + random.nextInt(CASES_RANGE);
+                if (random.nextInt(ONE_IN_N_RUNS_HELD) == 0) {
+                    appendRecord(logText, lineId, runId, "QUALITY_HOLD", cases);
+                    expectedHeldCases += cases;
+                    expectedHeldRunNotes.add("Held: " + cases + " cases on " + lineId + ", run " + runId);
                 } else {
-                    sb.append(lineId).append(',').append(runId).append(",STANDARD,").append(cases).append('\n');
-                    expectedGrand += cases;
+                    appendRecord(logText, lineId, runId, "STANDARD", cases);
+                    expectedGrandTotal += cases;
                 }
             }
-            Files.writeString(dataDir.resolve(String.format("%s_shift%02d.log", lineId, shift)), sb.toString());
+            Files.writeString(dataDir.resolve(String.format("%s_shift%02d.log", lineId, shift)), logText.toString());
         }
-        ExpectedTally expected = new ExpectedTally(expectedGrand, expectedHeld, expectedWarnings.size());
+        ExpectedTally expected =
+                new ExpectedTally(expectedGrandTotal, expectedHeldCases, expectedHeldRunNotes.size());
         expected.writeTo(dataDir);
         return expected;
+    }
+
+    private static void appendRecord(StringBuilder logText, String lineId, String runId, String runType, long cases) {
+        logText.append(lineId).append(',').append(runId).append(',').append(runType).append(',').append(cases)
+                .append('\n');
     }
 
     private void deleteExistingLogs() throws IOException {

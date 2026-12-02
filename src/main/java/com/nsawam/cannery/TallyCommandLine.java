@@ -84,7 +84,7 @@ public final class TallyCommandLine {
         ExpectedTally expected = new SampleDataGenerator(logFiles.dataDir()).generate();
         out.println("Generated " + SampleDataGenerator.FILES + " files. Expected: grand total "
                 + expected.grandTotal() + ", held cases " + expected.heldCases() + ", "
-                + expected.heldRunNotes() + " held-run notes.");
+                + expected.heldRunCount() + " held-run notes.");
         return EXIT_OK;
     }
 
