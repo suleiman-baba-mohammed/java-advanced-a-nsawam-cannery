@@ -2,9 +2,12 @@ package com.nsawam.cannery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.nsawam.cannery.exception.LogFileException;
+import com.nsawam.cannery.exception.TallyTimeoutException;
 import com.nsawam.cannery.harness.ExpectedTally;
 import com.nsawam.cannery.harness.SampleDataGenerator;
 import com.nsawam.cannery.io.LogFiles;
@@ -12,10 +15,18 @@ import com.nsawam.cannery.record.MalformedRecordException;
 import com.nsawam.cannery.record.RecordLocation;
 import com.nsawam.cannery.record.UnknownRunTypeException;
 import com.nsawam.cannery.tally.DailyTally;
+import com.nsawam.cannery.tally.FileTally;
+import com.nsawam.cannery.tally.LogCounter;
+import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,6 +35,8 @@ class BatchTallyTest {
     private static final int SINGLE_THREAD = 1;
     private static final int STRESS_THREADS = 16;
     private static final int STRESS_REPEATS = 50;
+    private static final Duration SHORT_TIME_LIMIT = Duration.ofMillis(200);
+    private static final long WORKER_STOP_WAIT_SECONDS = 5;
 
     @TempDir
     Path dataDir;
@@ -125,6 +138,57 @@ class BatchTallyTest {
 
         assertEquals(SampleDataGenerator.FILES, logFiles.readersOpened());
         assertEquals(logFiles.readersOpened(), logFiles.readersClosed());
+    }
+
+    @Test
+    void failsInsteadOfReportingPartialTotalsWhenWorkersRunPastTheTimeLimit() throws Exception {
+        writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        writeLog("LINE_B_shift01.log", "LINE_B,LINE_B-S1-1,STANDARD,75");
+        CountDownLatch slowWorkerStopped = new CountDownLatch(1);
+        LogCounter stuckOnLineB = log -> {
+            if (log.getFileName().toString().startsWith("LINE_B")) {
+                waitUntilInterrupted(slowWorkerStopped);
+            }
+            return new FileTally(Map.of("LINE_A", 100L), 0, Set.of());
+        };
+        BatchTally job = new BatchTally(new LogFiles(dataDir), stuckOnLineB, SHORT_TIME_LIMIT);
+
+        TallyTimeoutException error = assertThrows(TallyTimeoutException.class, () -> job.tally(STRESS_THREADS));
+
+        assertEquals(1, error.unfinishedLogs());
+        assertTrue(slowWorkerStopped.await(WORKER_STOP_WAIT_SECONDS, TimeUnit.SECONDS),
+                "the unfinished worker should be told to stop");
+    }
+
+    @Test
+    void reportsAnUnexpectedWorkerFailureAgainstItsLog() throws Exception {
+        Path log = writeLog("LINE_A_shift01.log", "LINE_A,LINE_A-S1-1,STANDARD,100");
+        IllegalStateException bug = new IllegalStateException("unexpected");
+        LogCounter failing = ignored -> {
+            throw bug;
+        };
+        BatchTally job = new BatchTally(new LogFiles(dataDir), failing, BatchTally.DEFAULT_TIME_LIMIT);
+
+        LogFileException error = assertThrows(LogFileException.class, () -> job.tally(STRESS_THREADS));
+
+        assertEquals(log, error.file());
+        assertSame(bug, error.getCause());
+    }
+
+    @Test
+    void rejectsATimeLimitThatIsNotPositive() {
+        LogFiles logFiles = new LogFiles(dataDir);
+        ShiftLogCounter counter = new ShiftLogCounter(logFiles);
+
+        assertThrows(IllegalArgumentException.class, () -> new BatchTally(logFiles, counter, Duration.ZERO));
+    }
+
+    private static void waitUntilInterrupted(CountDownLatch stopped) {
+        try {
+            Thread.sleep(Long.MAX_VALUE);
+        } catch (InterruptedException expected) {
+            stopped.countDown();
+        }
     }
 
     private static void assertMatches(ExpectedTally expected, DailyTally result) {

@@ -19,7 +19,7 @@ import java.util.Set;
  * Counts a single shift log. Everything it adds up lives in local variables, so any
  * number of threads can count different logs at the same time without sharing state.
  */
-public final class ShiftLogCounter {
+public final class ShiftLogCounter implements LogCounter {
 
     private final LogFiles logFiles;
 
@@ -33,6 +33,7 @@ public final class ShiftLogCounter {
      * @throws com.nsawam.cannery.record.MalformedRecordException if a line is malformed
      * @throws com.nsawam.cannery.record.UnknownRunTypeException if a line has an unknown run type
      */
+    @Override
     public FileTally count(Path log) throws IOException {
         Map<String, Long> shippableByLine = new HashMap<>();
         long heldCases = 0;
