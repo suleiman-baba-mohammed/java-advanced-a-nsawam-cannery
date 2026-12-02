@@ -1,15 +1,16 @@
 # Nsawam Cannery: Nightly Production Tally
 
-Starter repository for the **Java Advanced** applied lab. Read the lab brief
-alongside this repository; it explains the business, what you must deliver, and how
-your work is assessed.
+The night job that reads the day's shift logs, one file per production line per shift,
+and totals the shippable cases each line produced, with quality-hold cases counted
+apart.
 
 ## What this is
 
-This is the night job that reads the day's shift logs, one file per production line per shift, and totals the shippable cases each line produced, with quality-hold cases counted apart. It passes casual use, but under load it is unreliable: the totals are
-sometimes wrong, now and then it crashes, and it leaks resources the longer it runs.
-Your job is to work out why, fix it properly, and prove it is fixed, without changing
-what it reports.
+The original job was unreliable under load: the totals were sometimes wrong, now and
+then it crashed, and it leaked open files the longer it ran. This version fixes those
+defects. On correct data it prints the same report as the original, and it gave the
+right answer in every stress run at 1, 2, 8 and 16 threads. When a log cannot be
+trusted, it stops instead of printing wrong totals.
 
 ## Running it
 
@@ -23,7 +24,7 @@ mvn package
 # run the job once and print the line totals
 java -cp target/classes com.nsawam.cannery.Main run
 
-# reproduce the failures: runs the job many times and compares each result
+# check the job under load: runs it many times and compares each result
 # with the known correct answer (default 200 runs on 16 threads)
 java -cp target/classes com.nsawam.cannery.Main stress
 java -cp target/classes com.nsawam.cannery.Main stress 500 8     # runs, then threads
@@ -35,12 +36,17 @@ java -cp target/classes com.nsawam.cannery.Main generate
 ### When the tally cannot be trusted
 
 If any log cannot be counted (an unreadable file, a malformed line, an unknown run
-type, or workers running past the time limit), `run` prints no report. It writes one
-line to standard error and exits with code 1, so a scheduler can raise an alert:
+type, the same run appearing twice, or workers running past the time limit), `run`
+prints no report. It writes one line to standard error and exits with code 1, so a
+scheduler can raise an alert. For example:
 
 ```
 Tally FAILED, no totals reported: LINE_A_shift01.log line 61: unknown run type "REWORK"
+Tally FAILED, no totals reported: run LINE_A-S1-1 appears twice: LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1
 ```
+
+The second one usually means a shift log was copied or sent twice. Remove the extra
+copy and run the job again.
 
 A successful run prints the report to standard output and exits with code 0.
 
@@ -49,20 +55,18 @@ A successful run prints the report to standard output and exits with code 0.
 | Package | Contents |
 |---|---|
 | `com.nsawam.cannery` | `Main` and `TallyCommandLine` (commands and exit codes), and `BatchTally` (runs one counting task per log and combines the results) |
-| `com.nsawam.cannery.tally` | `ShiftLogCounter` counts one log into an immutable `FileTally`; `DailyTally` combines them |
+| `com.nsawam.cannery.tally` | `ShiftLogCounter` counts one log into an immutable `FileTally`; `DailyTally` combines them; `RunRegister` refuses a run seen twice |
 | `com.nsawam.cannery.report` | `TallyReport`: prints the totals for the morning shift |
 | `com.nsawam.cannery.record` | The kinds of production run (a sealed type), the parser that reads them from log lines, and its errors |
 | `com.nsawam.cannery.exception` | `TallyException`, the base of every reason the tally refuses to report |
 | `com.nsawam.cannery.io` | `LogFiles`: lists and opens the shift logs, counting readers opened and closed |
 | `com.nsawam.cannery.harness` | The stress harness, the sample data generator and the expected answer |
 
-Run `stress` first, before changing anything. It is your evidence: note how many runs
-come out wrong, how many had a worker thread crash, and the count of log readers opened
-and closed. Run it again after each fix.
+## Documents
 
-## What to hand in
-
-See the lab brief: DIAGNOSIS.md, committed before your first code change and using the
-stress results as evidence; a corrected version that is right under load, with before and
-after stress results; a short design rationale; and one improvement. You will talk
-through your work in a live review.
+| Document | What it covers |
+|---|---|
+| [DIAGNOSIS.md](DIAGNOSIS.md) | What was wrong with the original, why the failures were intermittent, and the risk of each defect to the cannery. Written before any code change. |
+| [DESIGN.md](DESIGN.md) | The design decisions and the alternatives, how a rework run can be added safely, and the one improvement beyond the brief (duplicate-run detection). |
+| [docs/evidence/](docs/evidence/) | Stress-harness and probe output before and after the fixes, with the command, code commit and date of each run. |
+| [AI-USE-LOG.md](AI-USE-LOG.md) | How AI was used on this work, and what was checked, kept or rejected. |
