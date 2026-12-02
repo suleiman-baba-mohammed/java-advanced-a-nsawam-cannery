@@ -166,6 +166,14 @@ counting rules across the record classes and make the records depend on the tall
 one `switch` the plant's counting rules can be read in one place, and the records stay
 plain data.
 
+**Why a sealed type, and not an enum such as `RunType { STANDARD, QUALITY_HOLD }`:** the
+compiler only checks an enum `switch` for missing cases when it is written as a switch
+*expression*. An ordinary `switch` statement over an enum compiles with a case missing,
+and nothing stops someone from writing one. A `switch` over a sealed type with pattern
+cases is checked either way. A sealed type of records also lets each kind of run carry
+its own data: if a rework run needs to record, say, which rejected run it reprocesses,
+`ReworkRun` can have that field without adding an unused field to every other run.
+
 ## 4. Behaviour compared with the original
 
 On correct data the report is **exactly the same**: same lines, same order, same
