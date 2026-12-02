@@ -1,6 +1,11 @@
 package com.nsawam.cannery;
 
 import com.nsawam.cannery.io.LogFiles;
+import com.nsawam.cannery.record.ProductionRecord;
+import com.nsawam.cannery.record.QualityHoldRun;
+import com.nsawam.cannery.record.RecordLocation;
+import com.nsawam.cannery.record.RecordParser;
+import com.nsawam.cannery.record.StandardRun;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -20,8 +25,9 @@ import java.util.concurrent.TimeUnit;
  * cases each production line produced. Quality-hold cases are counted apart, because
  * held stock cannot be shipped yet.
  *
- * <p>This is the original implementation, moved unchanged into its own class. The
- * defects listed in DIAGNOSIS.md are still present.
+ * <p>Log lines are parsed into typed records, so unknown run types and malformed lines
+ * are rejected. The concurrency and resource defects listed in DIAGNOSIS.md are still
+ * present.
  */
 public class BatchTally {
 
@@ -39,22 +45,24 @@ public class BatchTally {
         this.logFiles = Objects.requireNonNull(logFiles, "logFiles");
     }
 
-    // Read one log file and add its records to the shared tallies.
+    // Read one log file and add its records to the shared tallies. A line that cannot be
+    // parsed throws MalformedRecordException or UnknownRunTypeException.
     void processFile(Path f) {
         try {
             BufferedReader r = logFiles.open(f);
             String line;
+            int lineNumber = 0;
             while ((line = r.readLine()) != null) {
-                String[] p = line.split(",");
-                String key = p[0];
-                String id = p[1];
-                String type = p[2];
-                long value = Long.parseLong(p[3]);
-                if (type.equals("STANDARD")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value);
-                } else if (type.equals("QUALITY_HOLD")) {
-                    heldCases = heldCases + value;
-                    addWarning("Held: " + value + " cases on " + key + ", run " + id);
+                lineNumber++;
+                ProductionRecord record = RecordParser.parse(new RecordLocation(f, lineNumber), line);
+                switch (record) {
+                    case StandardRun run -> totals.put(run.productionLine(),
+                            totals.getOrDefault(run.productionLine(), 0L) + run.cases());
+                    case QualityHoldRun run -> {
+                        heldCases = heldCases + run.cases();
+                        addWarning("Held: " + run.cases() + " cases on " + run.productionLine()
+                                + ", run " + run.runId());
+                    }
                 }
             }
         } catch (IOException e) {

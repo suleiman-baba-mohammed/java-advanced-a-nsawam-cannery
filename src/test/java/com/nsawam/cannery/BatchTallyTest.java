@@ -1,10 +1,14 @@
 package com.nsawam.cannery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.nsawam.cannery.harness.ExpectedTally;
 import com.nsawam.cannery.harness.SampleDataGenerator;
 import com.nsawam.cannery.io.LogFiles;
+import com.nsawam.cannery.record.MalformedRecordException;
+import com.nsawam.cannery.record.RecordLocation;
+import com.nsawam.cannery.record.UnknownRunTypeException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -77,7 +81,31 @@ class BatchTallyTest {
                 ""), captured.toString(StandardCharsets.UTF_8));
     }
 
-    private void writeLog(String fileName, String... lines) throws IOException {
-        Files.write(dataDir.resolve(fileName), List.of(lines));
+    @Test
+    void refusesARunTypeItHasNotBeenTaughtToCount() throws Exception {
+        Path log = writeLog("LINE_A_shift01.log",
+                "LINE_A,LINE_A-S1-1,STANDARD,100",
+                "LINE_A,LINE_A-S1-2,REWORK,500");
+        BatchTally job = new BatchTally(new LogFiles(dataDir));
+
+        UnknownRunTypeException error = assertThrows(UnknownRunTypeException.class, () -> job.processFile(log));
+
+        assertEquals(new RecordLocation(log, 2), error.location());
+    }
+
+    @Test
+    void refusesAMalformedLine() throws Exception {
+        Path log = writeLog("LINE_A_shift01.log",
+                "LINE_A,LINE_A-S1-1,STANDARD,100",
+                "LINE_A,LINE_A-S1-2,STANDARD");
+        BatchTally job = new BatchTally(new LogFiles(dataDir));
+
+        MalformedRecordException error = assertThrows(MalformedRecordException.class, () -> job.processFile(log));
+
+        assertEquals(new RecordLocation(log, 2), error.location());
+    }
+
+    private Path writeLog(String fileName, String... lines) throws IOException {
+        return Files.write(dataDir.resolve(fileName), List.of(lines));
     }
 }
