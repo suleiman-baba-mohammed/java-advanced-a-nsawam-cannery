@@ -1,12 +1,8 @@
 package com.nsawam.cannery;
 
 import com.nsawam.cannery.io.LogFiles;
-import com.nsawam.cannery.record.ProductionRecord;
-import com.nsawam.cannery.record.QualityHoldRun;
-import com.nsawam.cannery.record.RecordLocation;
-import com.nsawam.cannery.record.RecordParser;
-import com.nsawam.cannery.record.StandardRun;
-import java.io.BufferedReader;
+import com.nsawam.cannery.tally.FileTally;
+import com.nsawam.cannery.tally.ShiftLogCounter;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
@@ -25,9 +21,9 @@ import java.util.concurrent.TimeUnit;
  * cases each production line produced. Quality-hold cases are counted apart, because
  * held stock cannot be shipped yet.
  *
- * <p>Log lines are parsed into typed records, so unknown run types and malformed lines
- * are rejected, and every log reader is closed. The concurrency defects listed in
- * DIAGNOSIS.md are still present.
+ * <p>Each log is counted by a {@link ShiftLogCounter} into its own result, but those
+ * results are still added into shared fields by the worker threads, so the concurrency
+ * defects listed in DIAGNOSIS.md are still present.
  */
 public class BatchTally {
 
@@ -35,6 +31,7 @@ public class BatchTally {
     private static final long WORKER_TIMEOUT_MINUTES = 1;
 
     private final LogFiles logFiles;
+    private final ShiftLogCounter counter;
 
     // Shared tallies. These are final, so they are safe to share... right?
     final Map<String, Long> totals = new HashMap<>();   // shippable cases per production line
@@ -43,30 +40,25 @@ public class BatchTally {
 
     public BatchTally(LogFiles logFiles) {
         this.logFiles = Objects.requireNonNull(logFiles, "logFiles");
+        this.counter = new ShiftLogCounter(logFiles);
     }
 
-    // Read one log file and add its records to the shared tallies. A line that cannot be
+    // Count one log file and add its result to the shared tallies. A line that cannot be
     // parsed throws MalformedRecordException or UnknownRunTypeException.
     void processFile(Path f) {
-        try (BufferedReader r = logFiles.open(f)) {
-            String line;
-            int lineNumber = 0;
-            while ((line = r.readLine()) != null) {
-                lineNumber++;
-                ProductionRecord record = RecordParser.parse(new RecordLocation(f, lineNumber), line);
-                switch (record) {
-                    case StandardRun run -> totals.put(run.productionLine(),
-                            totals.getOrDefault(run.productionLine(), 0L) + run.cases());
-                    case QualityHoldRun run -> {
-                        heldCases = heldCases + run.cases();
-                        addWarning("Held: " + run.cases() + " cases on " + run.productionLine()
-                                + ", run " + run.runId());
-                    }
-                }
-            }
+        try {
+            addToSharedTallies(counter.count(f));
         } catch (IOException e) {
             System.out.println("could not read " + f + ": " + e.getMessage());
         }
+    }
+
+    // Still unsafe: every worker adds into the same fields at once (DIAGNOSIS.md, defect 1).
+    private void addToSharedTallies(FileTally fileTally) {
+        fileTally.shippableByLine().forEach(
+                (line, cases) -> totals.put(line, totals.getOrDefault(line, 0L) + cases));
+        heldCases = heldCases + fileTally.heldCases();
+        fileTally.heldRunNotes().forEach(this::addWarning);
     }
 
     void addWarning(String msg) {
