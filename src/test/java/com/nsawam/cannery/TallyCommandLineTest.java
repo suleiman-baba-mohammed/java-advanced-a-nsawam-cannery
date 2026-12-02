@@ -65,6 +65,19 @@ class TallyCommandLineTest {
     }
 
     @Test
+    void copiedLogPrintsNoReportAndNamesTheRepeatedRun() throws Exception {
+        new SampleDataGenerator(dataDir).generate();
+        Files.copy(dataDir.resolve("LINE_A_shift01.log"), dataDir.resolve("LINE_A_shift01_copy.log"));
+
+        int exitCode = execute("run");
+
+        assertEquals(TallyCommandLine.EXIT_TALLY_FAILED, exitCode);
+        assertEquals(List.of(), lines(out));
+        assertEquals(List.of("Tally FAILED, no totals reported: run LINE_A-S1-1 appears twice: "
+                + "LINE_A_shift01.log line 1 and LINE_A_shift01_copy.log line 1"), lines(err));
+    }
+
+    @Test
     void missingDataFolderPrintsNoReportAndExitsWithOne() throws Exception {
         Path missing = dataDir.resolve("no-such-folder");
 

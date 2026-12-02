@@ -51,6 +51,34 @@ class ShiftLogCounterTest {
     }
 
     @Test
+    void remembersWhereEachRunWasRecorded() throws IOException {
+        Path log = writeLog(
+                "LINE_A,LINE_A-S1-1,STANDARD,100",
+                "LINE_A,LINE_A-S1-2,QUALITY_HOLD,40");
+
+        FileTally tally = new ShiftLogCounter(new LogFiles(dataDir)).count(log);
+
+        assertEquals(Map.of(
+                "LINE_A-S1-1", new RecordLocation(log, 1),
+                "LINE_A-S1-2", new RecordLocation(log, 2)), tally.runLocations());
+    }
+
+    @Test
+    void rejectsARunRecordedTwiceInTheSameLog() throws IOException {
+        Path log = writeLog(
+                "LINE_A,LINE_A-S1-1,STANDARD,100",
+                "LINE_A,LINE_A-S1-2,STANDARD,60",
+                "LINE_A,LINE_A-S1-1,STANDARD,100");
+
+        DuplicateRunException error = assertThrows(DuplicateRunException.class,
+                () -> new ShiftLogCounter(new LogFiles(dataDir)).count(log));
+
+        assertEquals("LINE_A-S1-1", error.runId());
+        assertEquals(new RecordLocation(log, 1), error.firstSeen());
+        assertEquals(new RecordLocation(log, 3), error.seenAgain());
+    }
+
+    @Test
     void closesTheLogAfterCountingIt() throws IOException {
         Path log = writeLog("LINE_A,LINE_A-S1-1,STANDARD,100");
         LogFiles logFiles = new LogFiles(dataDir);

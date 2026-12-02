@@ -15,6 +15,7 @@ import com.nsawam.cannery.record.MalformedRecordException;
 import com.nsawam.cannery.record.RecordLocation;
 import com.nsawam.cannery.record.UnknownRunTypeException;
 import com.nsawam.cannery.tally.DailyTally;
+import com.nsawam.cannery.tally.DuplicateRunException;
 import com.nsawam.cannery.tally.FileTally;
 import com.nsawam.cannery.tally.LogCounter;
 import com.nsawam.cannery.tally.ShiftLogCounter;
@@ -130,6 +131,20 @@ class BatchTallyTest {
     }
 
     @Test
+    void failsWhenALogWasCopiedInsteadOfCountingItTwice() throws Exception {
+        new SampleDataGenerator(dataDir).generate();
+        Path original = dataDir.resolve("LINE_A_shift01.log");
+        Path copy = Files.copy(original, dataDir.resolve("LINE_A_shift01_copy.log"));
+
+        DuplicateRunException error = assertThrows(DuplicateRunException.class,
+                () -> new BatchTally(new LogFiles(dataDir)).tally(STRESS_THREADS));
+
+        assertEquals("LINE_A-S1-1", error.runId());
+        assertEquals(new RecordLocation(original, 1), error.firstSeen());
+        assertEquals(new RecordLocation(copy, 1), error.seenAgain());
+    }
+
+    @Test
     void closesEveryLogReaderItOpens() throws Exception {
         new SampleDataGenerator(dataDir).generate();
         LogFiles logFiles = new LogFiles(dataDir);
@@ -149,7 +164,7 @@ class BatchTallyTest {
             if (log.getFileName().toString().startsWith("LINE_B")) {
                 waitUntilInterrupted(slowWorkerStopped);
             }
-            return new FileTally(Map.of("LINE_A", 100L), 0, Set.of());
+            return new FileTally(Map.of("LINE_A", 100L), 0, Set.of(), Map.of());
         };
         BatchTally job = new BatchTally(new LogFiles(dataDir), stuckOnLineB, SHORT_TIME_LIMIT);
 

@@ -32,18 +32,22 @@ public final class ShiftLogCounter implements LogCounter {
      *
      * @throws com.nsawam.cannery.record.MalformedRecordException if a line is malformed
      * @throws com.nsawam.cannery.record.UnknownRunTypeException if a line has an unknown run type
+     * @throws DuplicateRunException if the same run appears twice in the log
      */
     @Override
     public FileTally count(Path log) throws IOException {
         Map<String, Long> shippableByLine = new HashMap<>();
         long heldCases = 0;
         Set<String> heldRunNotes = new HashSet<>();
+        RunRegister runs = new RunRegister();
         try (BufferedReader reader = logFiles.open(log)) {
             String text;
             int lineNumber = 0;
             while ((text = reader.readLine()) != null) {
                 lineNumber++;
-                ProductionRecord record = RecordParser.parse(new RecordLocation(log, lineNumber), text);
+                RecordLocation location = new RecordLocation(log, lineNumber);
+                ProductionRecord record = RecordParser.parse(location, text);
+                runs.record(record.runId(), location);
                 switch (record) {
                     case StandardRun run -> shippableByLine.merge(run.productionLine(), run.cases(), Long::sum);
                     case QualityHoldRun run -> {
@@ -53,7 +57,7 @@ public final class ShiftLogCounter implements LogCounter {
                 }
             }
         }
-        return new FileTally(shippableByLine, heldCases, heldRunNotes);
+        return new FileTally(shippableByLine, heldCases, heldRunNotes, runs.locations());
     }
 
     private static String heldRunNote(QualityHoldRun run) {
