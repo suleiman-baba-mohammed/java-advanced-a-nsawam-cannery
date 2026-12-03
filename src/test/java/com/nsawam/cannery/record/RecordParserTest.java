@@ -62,4 +62,21 @@ class RecordParserTest {
         assertEquals(LOCATION, error.location());
         assertEquals("LINE_A_shift01.log line 7: " + problem, error.getMessage());
     }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            space before line       | ' LINE_A,LINE_A-S1-7,STANDARD,152'  | production line | ' LINE_A'
+            space after run id      | 'LINE_A,LINE_A-S1-7 ,STANDARD,152'  | run id          | 'LINE_A-S1-7 '
+            space before run type   | 'LINE_A,LINE_A-S1-7, STANDARD,152'  | run type        | ' STANDARD'
+            space before cases      | 'LINE_A,LINE_A-S1-7,STANDARD, 152'  | cases           | ' 152'
+            tab after cases         | 'LINE_A,LINE_A-S1-7,STANDARD,152\t' | cases           | '152\t'
+            """)
+    void rejectsAFieldWithWhitespaceAtTheStartOrEnd(String scenario, String text, String field, String value) {
+        MalformedRecordException error = assertThrows(MalformedRecordException.class,
+                () -> RecordParser.parse(LOCATION, text));
+
+        assertEquals(LOCATION, error.location());
+        assertEquals("LINE_A_shift01.log line 7: " + field + " has whitespace at the start or end: \"" + value + "\"",
+                error.getMessage());
+    }
 }
