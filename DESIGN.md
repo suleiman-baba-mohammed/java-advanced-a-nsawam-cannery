@@ -186,6 +186,7 @@ These changes are deliberate:
 |---|---|---|---|
 | Any log cannot be counted | Printed totals anyway, with stack traces mixed in | No report, one line on standard error, exit code 1 | A wrong total that looks normal is the main risk (2.3, 2.5) |
 | Negative case count, e.g. `-50` | Subtracted from the total | Stops the job as a malformed line | A run cannot produce negative cases; it is a data error |
+| Field with whitespace at the start or end, e.g. `" LINE_A"` | Totalled as a separate production line, so the real line's total came out short | Stops the job naming the field and its exact value | It looks like `LINE_A` on screen but is a different string; rejecting it fits the parser's rule of not guessing (2.3) |
 | Unreadable file | "could not read" on standard output, counted as zero | Stops the job naming the file | Same reason as 2.3 |
 | Same run in two logs | Counted twice | Stops the job (section 5) | The one improvement |
 
